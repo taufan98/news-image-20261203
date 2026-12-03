@@ -5,15 +5,27 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 
-copyFileSync(new URL('./entry.png', import.meta.url), join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png'));
+const source = new URL('./entry.png', import.meta.url);
+const dest = join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png');
+copyFileSync(source, dest);
+
+// Verify the written file byte-for-byte against the source, so a partial or corrupted copy cannot pass silently.
+const sourceBytes = readFileSync(source);
+const copiedBytes = readFileSync(dest);
+if (sourceBytes.length !== copiedBytes.length || !sourceBytes.equals(copiedBytes)) {
+  console.error(`main.ts: copied entry.png differs from the source (${copiedBytes.length} bytes written, ${sourceBytes.length} bytes expected)`);
+  process.exit(1);
+}
 
 // The gate's limits (reference/gate.json). The gate refuses a picture past them, not this program, which copies it
 // either way; it names on stderr each limit entry.png is past, so a local run shows it before you submit.
-for (const line of pictureRefusals(new URL('./entry.png', import.meta.url), { max_bytes: 1048576, max_width: 1024, max_height: 1024 })) console.error(line);
+const refusals = pictureRefusals(source, { max_bytes: 1048576, max_width: 1024, max_height: 1024 });
+for (const line of refusals) console.error(line);
+if (refusals.length > 0) process.exit(1);
 
 // ---- picture refusals: this block is the same in every make.fun image kit's main.ts ----
 
